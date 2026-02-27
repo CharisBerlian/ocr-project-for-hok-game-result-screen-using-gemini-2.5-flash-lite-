@@ -4,11 +4,12 @@ import path from 'node:path';
 import sharp from 'sharp';
 import * as extract from '../src/extract';
 import { processImage } from '../src/imageProcessor';
-import { parseClaudeResponse } from '../src/parser';
+import { parseLLMResponse } from '../src/parser';
 import { MatchResult } from '../src/schemas';
 
-describe('Integration Test Pipeline', () => {
-  const TEST_IMAGE_PATH = path.join(__dirname, 'test-image.png');
+const TEST_IMAGE_PATH = path.join(__dirname, 'test-image.png');
+
+describe('Pipeline composition test', () => {
   const MOCK_RESPONSE: MatchResult = {
     o: 'VICTORY',
     a: Array(5).fill(null).map((_, i) => ({
@@ -26,11 +27,10 @@ describe('Integration Test Pipeline', () => {
   };
 
   afterAll(async () => {
-    // Clean up test image if it exists
     try {
       await fs.unlink(TEST_IMAGE_PATH);
-    } catch (e) {
-      // Ignore
+    } catch {
+      // Ignore — file may already be gone
     }
   });
 
@@ -47,25 +47,24 @@ describe('Integration Test Pipeline', () => {
     .png()
     .toFile(TEST_IMAGE_PATH);
 
-    // 2. Mock extractFromImage
+    // 2. Mock extractFromImage so no real API call is made
     const extractSpy = vi.spyOn(extract, 'extractFromImage').mockResolvedValue(
       `\`\`\`json\n${JSON.stringify(MOCK_RESPONSE)}\n\`\`\``
     );
 
-    // 3. Run Pipeline components
-    // This mimics the flow in src/index.ts:processFile
-    
+    // 3. Run pipeline components — mirrors the flow in src/index.ts:processFile
+
     // 3a. Preprocess image
     const buffer = await processImage(TEST_IMAGE_PATH);
     expect(buffer).toBeDefined();
     expect(buffer.length).toBeGreaterThan(0);
 
-    // 3b. Extract from "Claude" (mocked)
+    // 3b. Extract from Gemini (mocked)
     const rawResponse = await extract.extractFromImage(buffer);
     expect(extractSpy).toHaveBeenCalledWith(buffer);
 
     // 3c. Parse response
-    const result = parseClaudeResponse(rawResponse);
+    const result = parseLLMResponse(rawResponse);
 
     // 4. Verify output
     expect(result).toEqual(MOCK_RESPONSE);

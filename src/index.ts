@@ -2,12 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { processImage } from './imageProcessor';
 import { extractFromImage } from './extract';
-import { parseClaudeResponse } from './parser';
+import { parseLLMResponse } from './parser';
 import { retryWithBackoff } from './retry';
+import { config } from './config';
 
-const SCREENSHOTS_DIR = 'screenshots';
-const OUTPUT_DIR = 'output';
-const FAILED_DIR = 'failed';
+const SCREENSHOTS_DIR = config.screenshotsDir;
+const OUTPUT_DIR = config.outputDir;
+const FAILED_DIR = config.failedDir;
 
 async function ensureDirs() {
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
@@ -25,12 +26,11 @@ async function processFile(filePath: string) {
     // 1. Preprocess image
     const buffer = await processImage(filePath);
 
-    // 2. Extract with Claude + Retry
+    // 2. Extract with Gemini + Retry
     const rawResponse = await retryWithBackoff(async () => {
       const raw = await extractFromImage(buffer);
-      // We also include parsing in the retry loop because 
-      // sometimes Claude returns invalid JSON or schema violations
-      return parseClaudeResponse(raw);
+      // Parse inside the retry loop so transient JSON/schema issues are retried
+      return parseLLMResponse(raw);
     });
 
     // 3. Save result
@@ -39,8 +39,8 @@ async function processFile(filePath: string) {
     return true;
   } catch (error) {
     console.error(`❌ Failed: ${fileName}`, error instanceof Error ? error.message : error);
-    
-    // Copy to failed folder
+
+    // Copy to failed folder for manual inspection
     const failedPath = path.join(FAILED_DIR, fileName);
     try {
       await fs.copyFile(filePath, failedPath);
@@ -62,7 +62,7 @@ async function main() {
     // Single file or specific files mode
     filesToProcess = args.map(arg => path.resolve(arg));
   } else {
-    // Directory mode
+    // Directory mode — scan SCREENSHOTS_DIR
     const files = await fs.readdir(SCREENSHOTS_DIR);
     filesToProcess = files
       .filter(file => /\.(png|jpe?g|webp)$/i.test(file))
@@ -95,7 +95,7 @@ async function main() {
   console.log(`- Total: ${filesToProcess.length}`);
   console.log(`- Success: ${successCount}`);
   console.log(`- Failure: ${failureCount}`);
-  
+
   if (failures.length > 0) {
     console.log('\nFailed Files:');
     failures.forEach(f => console.log(`  - ${f}`));
