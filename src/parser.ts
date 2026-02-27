@@ -1,29 +1,28 @@
 import { MatchResultSchema, MatchResult } from './schemas';
 
 /**
- * Parses a response from Claude, stripping markdown fences and extracting
+ * Parses a raw LLM response, stripping markdown fences and extracting
  * the JSON object before validating it against the MatchResultSchema.
- * 
- * @param raw - The raw string response from Claude
+ *
+ * @param raw - The raw string response from an LLM
  * @returns A validated MatchResult object
  * @throws Error if no JSON is found or if validation fails
  */
-export function parseClaudeResponse(raw: string): MatchResult {
-  // Strip markdown fences
-  let cleaned = raw.replace(/^```(json|javascript)?\s*/im, '');
-  cleaned = cleaned.replace(/```\s*$/im, '');
-  
-  // Find JSON boundaries to handle leading/trailing text
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  
+export function parseLLMResponse(raw: string): MatchResult {
+  // Strip ALL markdown code fences (handles multiple fence pairs)
+  const stripped = raw.replace(/```(?:json|javascript)?\s*/gi, '').replace(/```/g, '');
+
+  // Find JSON boundaries to handle leading/trailing prose
+  const start = stripped.indexOf('{');
+  const end = stripped.lastIndexOf('}');
+
   if (start === -1 || end === -1 || start > end) {
     throw new Error('No valid JSON object found in response');
   }
-  
-  const jsonStr = cleaned.slice(start, end + 1);
-  const parsed = JSON.parse(jsonStr);
-  
+
+  const jsonStr = stripped.slice(start, end + 1);
+  const parsed = JSON.parse(jsonStr) as unknown;
+
   // Validate with Zod
   return MatchResultSchema.parse(parsed);
 }

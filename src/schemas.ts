@@ -9,8 +9,8 @@ export const PlayerSchema = z.object({
 
 export const MatchResultSchema = z.object({
   o: z.enum(['VICTORY', 'DEFEAT']),
-  a: z.array(PlayerSchema).length(5),
-  b: z.array(PlayerSchema).length(5)
+  a: z.array(PlayerSchema).min(1).max(5),
+  b: z.array(PlayerSchema).min(1).max(5)
 });
 
 export type Player = z.infer<typeof PlayerSchema>;
